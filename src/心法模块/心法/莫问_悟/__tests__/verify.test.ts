@@ -235,4 +235,37 @@ describe('莫问_悟 苍生铸世 50级计算器端到端验证', () => {
     })
     expect(r1.秒伤).toBeGreaterThan(50000)
   })
+
+  test('4. 悬空叶(特效_40791)判定应计入心法主属性额外会心，破防3252<会心3283时不误翻边', () => {
+    const baseEquip = 根据装备信息获取基础属性(默认配装 as any)
+    // 复现用户面板：根骨 1660，最终展示会心 3283（含心法额外会心 50 点），破防 3234(+72) vs 3252(+90)
+    // 修复前：判定时漏掉 50 点心法额外会心（按 3233 算），导致破防+90(3252) 误判 >3233 而比 破防+72(3234) 低
+    const buildNearBoundary = (overcomeVal: number) => ({
+      ...baseEquip,
+      装备基础属性: {
+        ...baseEquip.装备基础属性,
+        根骨: 1660,
+        基础攻击: 8600,
+        会心等级: 3283 - Math.floor(1660 * 0.25) - Math.floor((1660 * 31) / 1024),
+        会心效果等级: 200,
+        破防等级: overcomeVal,
+        无双等级: 6400,
+        加速等级: 90,
+      },
+      装备增益: {
+        大附魔_伤衣: 2,
+        大附魔_伤腰: 2,
+        大附魔_伤腕: 2,
+        大附魔_伤鞋: 2,
+        特效_40791: 4,
+      },
+    })
+    const dps72 = 执行秒伤计算({ 是否郭氏计算: true, 计算技能详情: false }, () =>
+      buildState(buildNearBoundary(3234), 1),
+    ).秒伤
+    const dps90 = 执行秒伤计算({ 是否郭氏计算: true, 计算技能详情: false }, () =>
+      buildState(buildNearBoundary(3252), 1),
+    ).秒伤
+    expect(dps90).toBeGreaterThan(dps72)
+  })
 })
