@@ -61,6 +61,7 @@ describe('莫问_悟 苍生铸世 50级计算器端到端验证', () => {
     expect(Number(会心率.toFixed(2))).toBeCloseTo(33.29, 1)
     expect(Number(会效率.toFixed(2))).toBeCloseTo(180.22, 1)
     expect(Number(破防率.toFixed(2))).toBeCloseTo(18.1, 1)
+    expect(Number(无双率.toFixed(2))).toBeCloseTo(75.69, 1)
     expect(Number(加速率.toFixed(2))).toBeCloseTo(4.62, 1)
 
     const res0 = 执行秒伤计算({ 是否郭氏计算: true, 计算技能详情: true }, () =>
@@ -89,9 +90,9 @@ describe('莫问_悟 苍生铸世 50级计算器端到端验证', () => {
       .sort((a, b) => b.总伤 - a.总伤)
     console.log('=== 技能占比拆解（低延迟1帧）===', breakdown)
 
-    // 验证 54级木桩 5分钟武学助手 DPS 在 3.5W 左右（33,000 ~ 37,000）
-    expect(res1.秒伤).toBeGreaterThanOrEqual(33500)
-    expect(res1.秒伤).toBeLessThanOrEqual(36500)
+    // 验证 54级木桩 5分钟武学助手 DPS 在 3.5W~3.7W 区间（同步 3.0.5 武器无双 75.69% 后）
+    expect(res1.秒伤).toBeGreaterThanOrEqual(34000)
+    expect(res1.秒伤).toBeLessThanOrEqual(37500)
   })
 
   test('2. 全部14档加速阈值（含336/1047/1876）三套循环选档校验与DPS校验', () => {
