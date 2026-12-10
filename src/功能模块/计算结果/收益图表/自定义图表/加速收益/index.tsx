@@ -77,12 +77,14 @@ function 加速收益() {
       const gcdBase = 基础GCD === 1 ? 16 : 24
       const gcdFrames = 获取实际帧数(gcdBase, tier.min)
       const zhiFrames = 名称 === '莫问_悟' ? 获取实际帧数(48, tier.min) : null
+      const shangFrames = 名称 === '莫问_悟' ? 获取实际帧数(32, tier.min) : null
       return {
         ...tier,
         dps,
         isCurrent,
         gcdFrames,
         zhiFrames,
+        shangFrames,
       }
     })
 
@@ -107,7 +109,19 @@ function 加速收益() {
         barPct,
       }
     })
-  }, [当前循环信息, 装备信息, 增益数据, 增益启用, 网络延迟, 当前计算结果?.秒伤, 当前总加速, 增益加速值, 基础GCD, 名称, dispatch])
+  }, [
+    当前循环信息,
+    装备信息,
+    增益数据,
+    增益启用,
+    网络延迟,
+    当前计算结果?.秒伤,
+    当前总加速,
+    增益加速值,
+    基础GCD,
+    名称,
+    dispatch,
+  ])
 
   if (!rows.length) {
     return <div style={{ padding: 16, color: '#888' }}>当前循环暂无多档加速数据</div>
@@ -115,7 +129,9 @@ function 加速收益() {
 
   return (
     <div style={{ padding: '6px 10px', maxHeight: 280, overflowY: 'auto', fontSize: 12 }}>
-      <div style={{ marginBottom: 6, color: '#666', display: 'flex', justifyContent: 'space-between' }}>
+      <div
+        style={{ marginBottom: 6, color: '#666', display: 'flex', justifyContent: 'space-between' }}
+      >
         <span>
           当前加速：<b>{当前总加速}</b>（共 {rows.length} 档加速阈值）
         </span>
@@ -127,7 +143,8 @@ function 加速收益() {
             key={r.min}
             style={{
               display: 'grid',
-              gridTemplateColumns: '112px 92px 1fr 90px 105px',
+              gridTemplateColumns:
+                名称 === '莫问_悟' ? '106px 136px 1fr 86px 105px' : '112px 92px 1fr 90px 105px',
               alignItems: 'center',
               gap: 8,
               padding: '3px 6px',
@@ -139,15 +156,27 @@ function 加速收益() {
             <div style={{ fontWeight: r.isCurrent ? 700 : 500 }}>
               加速 {r.min}
               {r.isCurrent ? (
-                <Tag color='cyan' style={{ marginLeft: 4, padding: '0 4px', fontSize: 10, lineHeight: '16px' }}>
+                <Tag
+                  color='cyan'
+                  style={{ marginLeft: 4, padding: '0 4px', fontSize: 10, lineHeight: '16px' }}
+                >
                   当前
                 </Tag>
               ) : null}
             </div>
-            <div style={{ color: '#666', fontSize: 11 }}>
-              {r.zhiFrames ? `徵${r.zhiFrames}f / G${r.gcdFrames}f` : `GCD ${r.gcdFrames}f`}
+            <div style={{ color: '#666', fontSize: 11, whiteSpace: 'nowrap' }}>
+              {r.zhiFrames
+                ? `徵${r.zhiFrames}f / 商${r.shangFrames}f / G${r.gcdFrames}f`
+                : `GCD ${r.gcdFrames}f`}
             </div>
-            <div style={{ background: 'rgba(0,0,0,0.06)', borderRadius: 3, height: 14, overflow: 'hidden' }}>
+            <div
+              style={{
+                background: 'rgba(0,0,0,0.06)',
+                borderRadius: 3,
+                height: 14,
+                overflow: 'hidden',
+              }}
+            >
               <div
                 style={{
                   width: `${r.barPct}%`,
@@ -157,7 +186,9 @@ function 加速收益() {
                 }}
               />
             </div>
-            <div style={{ textAlign: 'right', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+            <div
+              style={{ textAlign: 'right', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}
+            >
               {Math.round(r.dps).toLocaleString()}
             </div>
             <div

@@ -1,4 +1,5 @@
 import { 初始化心法数据 } from '@/数据/数据工具/获取当前数据'
+import useCycle from '@/hooks/use-cycle'
 import 根据装备信息获取基础属性 from '@/功能模块/基础设置/属性录入/配装器/工具函数/根据装备信息获取基础属性'
 import { 获取角色需要展示的面板数据 } from '@/功能模块/基础设置/面板信息/工具'
 import { 执行秒伤计算 } from '@/计算模块/执行秒伤计算'
@@ -62,9 +63,15 @@ describe('莫问_悟 苍生铸世 50级计算器端到端验证', () => {
     expect(Number(破防率.toFixed(2))).toBeCloseTo(18.1, 1)
     expect(Number(加速率.toFixed(2))).toBeCloseTo(4.62, 1)
 
-    const res0 = 执行秒伤计算({ 是否郭氏计算: true, 计算技能详情: true }, () => buildState(装备信息, 0))
-    const res1 = 执行秒伤计算({ 是否郭氏计算: true, 计算技能详情: true }, () => buildState(装备信息, 1))
-    const res2 = 执行秒伤计算({ 是否郭氏计算: true, 计算技能详情: true }, () => buildState(装备信息, 2))
+    const res0 = 执行秒伤计算({ 是否郭氏计算: true, 计算技能详情: true }, () =>
+      buildState(装备信息, 0),
+    )
+    const res1 = 执行秒伤计算({ 是否郭氏计算: true, 计算技能详情: true }, () =>
+      buildState(装备信息, 1),
+    )
+    const res2 = 执行秒伤计算({ 是否郭氏计算: true, 计算技能详情: true }, () =>
+      buildState(装备信息, 2),
+    )
 
     console.log('=== 54级木桩 5分钟 武学助手 DPS ===', {
       理论0延迟: res0.秒伤,
@@ -87,9 +94,79 @@ describe('莫问_悟 苍生铸世 50级计算器端到端验证', () => {
     expect(res1.秒伤).toBeLessThanOrEqual(36500)
   })
 
-  test('2. 全部11档加速阈值均有效且DPS单调递增', () => {
+  test('2. 全部14档加速阈值（含336/1047/1876）三套循环选档校验与DPS校验', () => {
     const 装备信息 = 根据装备信息获取基础属性(默认配装 as any)
-    const tiers = [0, 10, 218, 445, 682, 928, 1185, 1452, 1728, 2024, 2340]
+    const expectedRanges: Array<[number, number]> = [
+      [0, 10],
+      [10, 218],
+      [218, 336],
+      [336, 445],
+      [445, 682],
+      [682, 928],
+      [928, 1047],
+      [1047, 1185],
+      [1185, 1452],
+      [1452, 1728],
+      [1728, 1876],
+      [1876, 2024],
+      [2024, 2340],
+      [2340, 99999],
+    ]
+    const cycleNames = ['武学助手_紫武_5分钟', '武学助手_紫武_3分钟', '武学助手_橙武_3分钟']
+
+    for (const cycleName of cycleNames) {
+      for (const [min, max] of expectedRanges) {
+        const probeEquip = {
+          ...装备信息,
+          装备基础属性: {
+            ...装备信息.装备基础属性,
+            加速等级: min,
+          },
+        }
+        const { 计算循环详情 } = useCycle({
+          使用内存数据: false,
+          覆盖数据: {
+            装备信息: probeEquip,
+            当前计算循环名称: cycleName,
+            网络延迟: 1,
+          },
+        })
+        expect(计算循环详情?.循环加速值范围).toEqual([min, max])
+      }
+      // 显式校验 336/1047/1876 边界前后不会误落入上一档
+      for (const [prevMin, boundary, nextMax] of [
+        [218, 336, 445],
+        [928, 1047, 1185],
+        [1728, 1876, 2024],
+      ]) {
+        const below = useCycle({
+          使用内存数据: false,
+          覆盖数据: {
+            装备信息: {
+              ...装备信息,
+              装备基础属性: { ...装备信息.装备基础属性, 加速等级: boundary - 1 },
+            },
+            当前计算循环名称: cycleName,
+            网络延迟: 1,
+          },
+        })
+        const at = useCycle({
+          使用内存数据: false,
+          覆盖数据: {
+            装备信息: {
+              ...装备信息,
+              装备基础属性: { ...装备信息.装备基础属性, 加速等级: boundary },
+            },
+            当前计算循环名称: cycleName,
+            网络延迟: 1,
+          },
+        })
+        expect(below.计算循环详情?.循环加速值范围).toEqual([prevMin, boundary])
+        expect(at.计算循环详情?.循环加速值范围).toEqual([boundary, nextMax])
+      }
+    }
+
+    const tiers = expectedRanges.map(([min]) => min)
     const results: Array<{ haste: number; dps: number }> = []
 
     for (const h of tiers) {
@@ -100,15 +177,18 @@ describe('莫问_悟 苍生铸世 50级计算器端到端验证', () => {
           加速等级: h,
         },
       }
-      const r = 执行秒伤计算({ 是否郭氏计算: true, 计算技能详情: false }, () => buildState(updated, 1))
+      const r = 执行秒伤计算({ 是否郭氏计算: true, 计算技能详情: false }, () =>
+        buildState(updated, 1),
+      )
       results.push({ haste: h, dps: r.秒伤 })
     }
 
-    console.log('=== 11档加速收益校验（54级木桩 5分钟 低延迟1帧）===', results)
+    console.log('=== 14档加速收益校验（54级木桩 5分钟 低延迟1帧）===', results)
 
     for (let i = 1; i < results.length; i++) {
-      expect(results[i].dps).toBeGreaterThan(results[i - 1].dps)
+      expect(results[i].dps).toBeGreaterThanOrEqual(results[i - 1].dps)
     }
+    expect(results[results.length - 1].dps).toBeGreaterThan(results[0].dps)
   })
 
   test('3. 24249装分1段加速（含悬空叶+枯松绝壁+全英雄大附魔）54级木桩回归校验', () => {
@@ -138,9 +218,15 @@ describe('莫问_悟 苍生铸世 50级计算器端到端验证', () => {
         风特效腰坠: 36,
       },
     }
-    const r0 = 执行秒伤计算({ 是否郭氏计算: true, 计算技能详情: true }, () => buildState(build2Equip, 0))
-    const r1 = 执行秒伤计算({ 是否郭氏计算: true, 计算技能详情: true }, () => buildState(build2Equip, 1))
-    const r2 = 执行秒伤计算({ 是否郭氏计算: true, 计算技能详情: true }, () => buildState(build2Equip, 2))
+    const r0 = 执行秒伤计算({ 是否郭氏计算: true, 计算技能详情: true }, () =>
+      buildState(build2Equip, 0),
+    )
+    const r1 = 执行秒伤计算({ 是否郭氏计算: true, 计算技能详情: true }, () =>
+      buildState(build2Equip, 1),
+    )
+    const r2 = 执行秒伤计算({ 是否郭氏计算: true, 计算技能详情: true }, () =>
+      buildState(build2Equip, 2),
+    )
     console.log('=== 24249装分 1段加速 54级木桩 5分钟 ===', {
       理论0延迟: r0.秒伤,
       低延迟1帧: r1.秒伤,

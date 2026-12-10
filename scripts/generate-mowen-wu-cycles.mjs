@@ -1,6 +1,6 @@
 /**
  * 苍生铸世（50级）莫问·悟 16帧/秒 武学助手循环模拟器
- * 自动生成多档加速（全部 11 个核心加速阈值区间）× 5 档延迟的标准循环 JSON。
+ * 自动生成多档加速（全部 14 个加速阈值区间：覆盖 1s GCD / 不愧君 24f / 商DOT 32f / 徵 48f 完整并集）× 5 档延迟的标准循环 JSON。
  *
  * 严格遵循游戏与引擎真实机制：
  * 1. 《徵·悟·秘章》：完整运功后 5 秒（80 帧）内下一个【徵·悟】伤害提高 35%（358/1024）
@@ -28,19 +28,22 @@ const channelTickDistribution = (totalFrames, tickFrames, hasteVal) => {
   return Array.from({ length: count }, (_, i) => (i < rem ? base + 1 : base))
 }
 
-// 11 个完整覆盖 1s GCD / 徵·悟(3s6跳) / 不愧君·悟(1.5s) / 商DOT(2s) 的核心加速区间
+// 14 个完整覆盖 1s GCD (16f) / 不愧君·悟 (24f) / 商·悟 DOT (32f) / 徵·悟 (48f) 全部加速断点的区间并集
 const HASTE_RANGES = [
   { level: 0, range: [0, 10], sample: 0 },
   { level: 1, range: [10, 218], sample: 10 },
-  { level: 2, range: [218, 445], sample: 218 },
-  { level: 3, range: [445, 682], sample: 445 },
-  { level: 4, range: [682, 928], sample: 682 },
-  { level: 5, range: [928, 1185], sample: 928 },
-  { level: 6, range: [1185, 1452], sample: 1185 },
-  { level: 7, range: [1452, 1728], sample: 1452 },
-  { level: 8, range: [1728, 2024], sample: 1728 },
-  { level: 9, range: [2024, 2340], sample: 2024 },
-  { level: 10, range: [2340, 99999], sample: 2340 },
+  { level: 2, range: [218, 336], sample: 218 },
+  { level: 3, range: [336, 445], sample: 336 },
+  { level: 4, range: [445, 682], sample: 445 },
+  { level: 5, range: [682, 928], sample: 682 },
+  { level: 6, range: [928, 1047], sample: 928 },
+  { level: 7, range: [1047, 1185], sample: 1047 },
+  { level: 8, range: [1185, 1452], sample: 1185 },
+  { level: 9, range: [1452, 1728], sample: 1452 },
+  { level: 10, range: [1728, 1876], sample: 1728 },
+  { level: 11, range: [1876, 2024], sample: 1876 },
+  { level: 12, range: [2024, 2340], sample: 2024 },
+  { level: 13, range: [2340, 99999], sample: 2340 },
 ]
 
 // 团队增益轴（与 src/工具函数/init/默认数据.ts 保持一致）
@@ -421,7 +424,7 @@ const files = [
       name: '武学助手_紫武_5分钟',
       title: '武学助手_紫武_5分钟',
       tag: '紫武',
-      note: '苍生铸世50级莫问·悟武学助手5分钟模拟（起手商→清绝→疏影→不愧君→高山后开助手），含《徵·悟·秘章》35%窗口、倒读条延迟补偿、风特效腰坠对齐爆发窗及全部11档加速阈值×5档延迟。',
+      note: '苍生铸世50级莫问·悟武学助手5分钟模拟（起手商→清绝→疏影→不愧君→高山后开助手），含《徵·悟·秘章》35%窗口、倒读条延迟补偿、风特效腰坠对齐爆发窗及全部14档加速阈值×5档延迟。',
       durationSec: 300,
       isCW: false,
     },
@@ -432,7 +435,7 @@ const files = [
       name: '武学助手_紫武_3分钟',
       title: '武学助手_紫武_3分钟',
       tag: '紫武',
-      note: '苍生铸世50级莫问·悟武学助手3分钟标准木桩/副本爆发轴模拟，含风特效腰坠爆发快照及全部11档加速阈值×5档延迟。',
+      note: '苍生铸世50级莫问·悟武学助手3分钟标准木桩/副本爆发轴模拟，含风特效腰坠爆发快照及全部14档加速阈值×5档延迟。',
       durationSec: 180,
       isCW: false,
     },
@@ -443,7 +446,7 @@ const files = [
       name: '武学助手_橙武_3分钟',
       title: '武学助手_橙武_3分钟',
       tag: '橙武',
-      note: '苍生铸世50级莫问·悟大橙武武学助手3分钟模拟（含大橙武特效与风特效腰坠爆发快照），支持全部11档加速阈值×5档延迟。',
+      note: '苍生铸世50级莫问·悟大橙武武学助手3分钟模拟（含大橙武特效与风特效腰坠爆发快照），支持全部14档加速阈值×5档延迟。',
       durationSec: 180,
       isCW: true,
     },
