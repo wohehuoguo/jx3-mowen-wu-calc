@@ -1,6 +1,12 @@
 /**
  * 苍生铸世（50级）莫问·悟 16帧/秒 武学助手循环模拟器
  * 自动生成多档加速（全部 11 个核心加速阈值区间）× 5 档延迟的标准循环 JSON。
+ *
+ * 严格遵循游戏与引擎真实机制：
+ * 1. 《徵·悟·秘章》：完整运功后 5 秒（80 帧）内下一个【徵·悟】伤害提高 35%（358/1024）
+ * 2. 倒读条延迟补偿（对齐官方无方_悟模拟器）：完整读完倒读条技能【徵·悟】后衔接下一招延迟等待为 0；首招延迟为 0
+ * 3. 风特效腰坠快照：对齐【高山流水·悟】爆发期开启（180s CD，持续 15s），未装备腰坠时引擎自动忽略该快照
+ * 4. 影子攻击：依据魔盒 Buff 71071（移动端_影子搜索目标），每个影子存在 20s，最多 5 个同时在场
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -40,29 +46,23 @@ const HASTE_RANGES = [
 // 团队增益轴（与 src/工具函数/init/默认数据.ts 保持一致）
 const getRaidSnapshotBuffs = (frame) => {
   const buffs = []
-  // 号令三军：0~30s 一鼓，30~60s 二鼓（一次性）
   if (frame < 30 * FPS) {
     buffs.push('号令三军_快照_一鼓')
   } else if (frame < 60 * FPS) {
     buffs.push('号令三军_快照_二鼓')
   }
-  // 仙王蛊鼎：120s 间隔，持续 30s
   if (frame % (120 * FPS) < 30 * FPS) {
     buffs.push('仙王蛊鼎_快照')
   }
-  // 寒啸千军：30s 间隔，持续 15s
   if (frame % (30 * FPS) < 15 * FPS) {
     buffs.push('寒啸千军_快照')
   }
-  // 朝圣：120s 间隔，持续 8s
   if (frame % (120 * FPS) < 8 * FPS) {
     buffs.push('朝圣_快照')
   }
-  // 圣浴明心：180s 间隔，持续 8s
   if (frame % (180 * FPS) < 8 * FPS) {
     buffs.push('圣浴明心_快照')
   }
-  // 飘黄：50s 间隔，持续 30s
   if (frame % (50 * FPS) < 30 * FPS) {
     buffs.push('飘黄_快照')
   }
@@ -88,7 +88,7 @@ function simulateMowenWu(hasteVal, delayFrames, durationSec = 300, isCW = false)
   let shuyingCharges = 2
   let shuyingRechargeStart = null
 
-  // 陌辰CR 推荐起手：商 -> 清绝 -> 疏影 -> 不愧君 -> 高山 -> 进入武学助手
+  // 起手：商 -> 清绝 -> 疏影 -> 不愧君 -> 高山 -> 进入武学助手
   const opener = ['商', '清绝', '疏影', '不愧君', '高山']
   let openerIdx = 0
 
@@ -98,7 +98,17 @@ function simulateMowenWu(hasteVal, delayFrames, durationSec = 300, isCW = false)
   let raoliangBaseEnd = 0 // 71093 绕梁 1层（5s = 80帧）
   let raoliangGsEnd = 0 // 71654 高山流水·绕梁（5s = 80帧）
   let raoliangGsStacks = 0
-  let zhiFullDone = false // 徵·悟秘章：完整运功强化后续徵
+
+  // 《徵·悟·秘章》：完整运功后 5 秒（80 帧）内下一个【徵·悟】伤害提高 35%
+  let zhiMzBuffEnd = 0
+
+  // 倒读条延迟补偿状态（对齐官方无方_悟模拟器 main.ts）
+  let gcdCastCount = 0
+  let prevCanCompensateDelay = false
+
+  // 风特效腰坠（180s CD，持续 15s = 240帧，对齐高山流水·悟爆发窗开启）
+  let windPendantReady = 0
+  let windPendantEnd = 0
 
   // 大橙武特效（每 ~32s 触发一次 6s 爆发窗：通用增伤+15%）
   let cwNextReady = 4 * FPS
@@ -135,7 +145,7 @@ function simulateMowenWu(hasteVal, delayFrames, durationSec = 300, isCW = false)
     }
   }
 
-  const getPlayerBuffs = (now, { isZhi = false, isShadow = false } = {}) => {
+  const getPlayerBuffs = (now, { zhiMzActive = false, isShadow = false } = {}) => {
     const buffs = []
     if (!isShadow) {
       const sc = activeShadows(now)
@@ -148,12 +158,16 @@ function simulateMowenWu(hasteVal, delayFrames, durationSec = 300, isCW = false)
       } else if (now < raoliangBaseEnd) {
         buffs.push('绕梁')
       }
-      if (isZhi && zhiFullDone) {
+      if (zhiMzActive) {
         buffs.push('徵秘章增伤')
       }
       if (isCW && now < cwEnd) {
         buffs.push('大橙武特效')
       }
+    }
+    // 风特效腰坠：玩家装备英雄/普通风特效腰坠时才会在引擎内生效，未装备自动忽略
+    if (now < windPendantEnd) {
+      buffs.push('风特效_快照', '风特效_英雄_快照')
     }
     buffs.push(...getRaidSnapshotBuffs(now))
     return buffs
@@ -183,10 +197,9 @@ function simulateMowenWu(hasteVal, delayFrames, durationSec = 300, isCW = false)
     }
   }
 
-  // 影子攻击周期：1.5s (24帧)
+  // 影子攻击周期：24帧（1.5s）
   let shadowNextAtk = 24
   const advanceEvents = (toT) => {
-    // 商·悟 DOT 跳数推进
     while (shangNextTick !== null && shangNextTick <= toT && shangNextTick <= T) {
       const now = shangNextTick
       const buffs = getPlayerBuffs(now)
@@ -199,7 +212,6 @@ function simulateMowenWu(hasteVal, delayFrames, durationSec = 300, isCW = false)
         shangStacks = 0
       }
     }
-    // 宫·影（影子攻击）推进
     while (shadowNextAtk <= toT && shadowNextAtk <= T) {
       const sc = activeShadows(shadowNextAtk)
       if (sc > 0) {
@@ -210,6 +222,14 @@ function simulateMowenWu(hasteVal, delayFrames, durationSec = 300, isCW = false)
   }
 
   while (t < T) {
+    // 技能释放前延迟等待（严格对齐官方无方_悟模拟器：首招无延迟，倒读条完整结束后下一招无延迟）
+    if (gcdCastCount > 0 && !prevCanCompensateDelay && delayFrames > 0) {
+      const delayedT = t + delayFrames
+      advanceEvents(delayedT)
+      t = delayedT
+      if (t >= T) break
+    }
+
     // 更新疏影横斜充能
     if (shuyingCharges < 2 && shuyingRechargeStart !== null) {
       while (shuyingCharges < 2 && t >= shuyingRechargeStart + 320) {
@@ -236,13 +256,20 @@ function simulateMowenWu(hasteVal, delayFrames, durationSec = 300, isCW = false)
     }
 
     if (sk === '高山') {
+      // 对齐高山流水爆发窗开启风特效腰坠（不占GCD，180s CD，持续 15s）
+      if (t >= windPendantReady) {
+        windPendantEnd = t + 15 * FPS
+        windPendantReady = t + 180 * FPS
+      }
       cd.高山 = t + 960 // 60s
       gaoshanEnd = t + 400 // 25s
       raoliangStackEnd = t + 80 // 前 5s
       onQinCast(t)
       checkCWProc(t)
       recordHit('高山流水·悟', getPlayerBuffs(t))
-      const nt = t + gcdF + delayFrames
+      gcdCastCount += 1
+      prevCanCompensateDelay = false
+      const nt = t + gcdF
       advanceEvents(nt)
       t = nt
     } else if (sk === '商') {
@@ -256,7 +283,9 @@ function simulateMowenWu(hasteVal, delayFrames, durationSec = 300, isCW = false)
       if (shangNextTick === null) {
         shangNextTick = t + shangInt
       }
-      const nt = t + gcdF + delayFrames
+      gcdCastCount += 1
+      prevCanCompensateDelay = false
+      const nt = t + gcdF
       advanceEvents(nt)
       t = nt
     } else if (sk === '清绝') {
@@ -264,7 +293,9 @@ function simulateMowenWu(hasteVal, delayFrames, durationSec = 300, isCW = false)
       addShadows(t, 2) // 秘章产 2 影子
       checkCWProc(t)
       recordHit('清绝影歌·悟', getPlayerBuffs(t))
-      const nt = t + gcdF + delayFrames
+      gcdCastCount += 1
+      prevCanCompensateDelay = false
+      const nt = t + gcdF
       advanceEvents(nt)
       t = nt
     } else if (sk === '疏影') {
@@ -273,7 +304,9 @@ function simulateMowenWu(hasteVal, delayFrames, durationSec = 300, isCW = false)
       }
       shuyingCharges -= 1
       addShadows(t, 2) // 秘章产 2 影子
-      const nt = t + gcdF + delayFrames
+      gcdCastCount += 1
+      prevCanCompensateDelay = false
+      const nt = t + gcdF
       advanceEvents(nt)
       t = nt
     } else if (sk === '不愧君') {
@@ -285,10 +318,15 @@ function simulateMowenWu(hasteVal, delayFrames, durationSec = 300, isCW = false)
         checkCWProc(hitT)
         recordHit('不愧君·悟', getPlayerBuffs(hitT))
       }
-      const nt = hitT + delayFrames
-      advanceEvents(nt)
-      t = nt
+      gcdCastCount += 1
+      prevCanCompensateDelay = false
+      t = hitT
     } else if (sk === '徵') {
+      // 检查是否在《徵·悟·秘章》5秒窗口内，消耗该Buff使本次徵全程享受+35%
+      const hasZhiMz = t < zhiMzBuffEnd
+      if (hasZhiMz) {
+        zhiMzBuffEnd = 0
+      }
       onQinCast(t)
       let cur = t
       let completed = true
@@ -301,15 +339,17 @@ function simulateMowenWu(hasteVal, delayFrames, durationSec = 300, isCW = false)
           break
         }
         checkCWProc(cur)
-        recordHit('徵·悟', getPlayerBuffs(cur, { isZhi: true }))
+        recordHit('徵·悟', getPlayerBuffs(cur, { zhiMzActive: hasZhiMz }))
         triggerGaoshanExtra(cur)
       }
       if (completed) {
-        zhiFullDone = true
+        // 完整运功后 5 秒（80 帧）内下一个徵·悟伤害提高 35%
+        zhiMzBuffEnd = cur + 80
       }
-      const nt = cur + delayFrames
-      advanceEvents(nt)
-      t = nt
+      gcdCastCount += 1
+      // 完整读完倒读条技能可补偿下一次技能衔接延迟
+      prevCanCompensateDelay = completed
+      t = cur
     }
   }
 
@@ -381,7 +421,7 @@ const files = [
       name: '武学助手_紫武_5分钟',
       title: '武学助手_紫武_5分钟',
       tag: '紫武',
-      note: '苍生铸世50级莫问·悟武学助手5分钟模拟（起手商→清绝→疏影→不愧君→高山后开助手），内置全部11档加速阈值（0/10/218/445/682/928/1185/1452/1728/2024/2340）×5档延迟，支持清晰对比加速收益。',
+      note: '苍生铸世50级莫问·悟武学助手5分钟模拟（起手商→清绝→疏影→不愧君→高山后开助手），含《徵·悟·秘章》35%窗口、倒读条延迟补偿、风特效腰坠对齐爆发窗及全部11档加速阈值×5档延迟。',
       durationSec: 300,
       isCW: false,
     },
@@ -392,7 +432,7 @@ const files = [
       name: '武学助手_紫武_3分钟',
       title: '武学助手_紫武_3分钟',
       tag: '紫武',
-      note: '苍生铸世50级莫问·悟武学助手3分钟标准木桩/副本爆发轴模拟，支持全部11档加速阈值×5档延迟。',
+      note: '苍生铸世50级莫问·悟武学助手3分钟标准木桩/副本爆发轴模拟，含风特效腰坠爆发快照及全部11档加速阈值×5档延迟。',
       durationSec: 180,
       isCW: false,
     },
@@ -403,7 +443,7 @@ const files = [
       name: '武学助手_橙武_3分钟',
       title: '武学助手_橙武_3分钟',
       tag: '橙武',
-      note: '苍生铸世50级莫问·悟大橙武武学助手3分钟模拟（含大橙武特效触发覆盖），支持全部11档加速阈值×5档延迟。',
+      note: '苍生铸世50级莫问·悟大橙武武学助手3分钟模拟（含大橙武特效与风特效腰坠爆发快照），支持全部11档加速阈值×5档延迟。',
       durationSec: 180,
       isCW: true,
     },

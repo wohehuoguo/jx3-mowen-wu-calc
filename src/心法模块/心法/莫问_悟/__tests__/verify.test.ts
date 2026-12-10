@@ -110,4 +110,42 @@ describe('莫问_悟 苍生铸世 50级计算器端到端验证', () => {
       expect(results[i].dps).toBeGreaterThan(results[i - 1].dps)
     }
   })
+
+  test('3. 24249装分1段加速（含悬空叶+枯松绝壁+全英雄大附魔）54级木桩回归校验', () => {
+    const baseEquip = 根据装备信息获取基础属性(默认配装 as any)
+    const build2Equip = {
+      ...baseEquip,
+      装备基础属性: {
+        ...baseEquip.装备基础属性,
+        根骨: 1840,
+        基础攻击: 10034 - Math.floor((1840 * 737) / 1024) - Math.floor(17 * 0.19) - 90,
+        会心等级:
+          Math.round(0.4186 * 自身属性系数.会心) -
+          Math.floor(1840 * 0.25) -
+          Math.floor((1840 * 31) / 1024),
+        会心效果等级: Math.round((1.7945 - 1.75) * 自身属性系数.会效),
+        破防等级: Math.round(0.2533 * 自身属性系数.破防) - 90 - Math.floor(17 * 0.06),
+        无双等级: Math.round(0.8507 * 自身属性系数.无双),
+        加速等级: 90,
+      },
+      装备增益: {
+        大附魔_伤帽: 2,
+        大附魔_伤衣: 2,
+        大附魔_伤腰: 2,
+        大附魔_伤腕: 2,
+        大附魔_伤鞋: 2,
+        特效_40791: 4,
+        风特效腰坠: 36,
+      },
+    }
+    const r0 = 执行秒伤计算({ 是否郭氏计算: true, 计算技能详情: true }, () => buildState(build2Equip, 0))
+    const r1 = 执行秒伤计算({ 是否郭氏计算: true, 计算技能详情: true }, () => buildState(build2Equip, 1))
+    const r2 = 执行秒伤计算({ 是否郭氏计算: true, 计算技能详情: true }, () => buildState(build2Equip, 2))
+    console.log('=== 24249装分 1段加速 54级木桩 5分钟 ===', {
+      理论0延迟: r0.秒伤,
+      低延迟1帧: r1.秒伤,
+      中延迟2帧: r2.秒伤,
+    })
+    expect(r1.秒伤).toBeGreaterThan(50000)
+  })
 })
