@@ -150,17 +150,17 @@ function simulateMowenWu(hasteVal, delayFrames, durationSec = 300, isCW = false)
 
   const getPlayerBuffs = (now, { zhiMzActive = false, isShadow = false } = {}) => {
     const buffs = []
+    const sc = activeShadows(now)
+    if (sc > 0) {
+      buffs.push(`影杀_${sc}层`)
+    }
+    if (now < raoliangGsEnd && raoliangGsStacks > 0) {
+      const clamped = Math.min(3, raoliangGsStacks)
+      buffs.push(clamped === 1 ? '绕梁' : `高山流水绕梁_${clamped}层`)
+    } else if (now < raoliangBaseEnd) {
+      buffs.push('绕梁')
+    }
     if (!isShadow) {
-      const sc = activeShadows(now)
-      if (sc > 0) {
-        buffs.push(`影杀_${sc}层`)
-      }
-      if (now < raoliangGsEnd && raoliangGsStacks > 0) {
-        const clamped = Math.min(3, raoliangGsStacks)
-        buffs.push(clamped === 1 ? '绕梁' : `高山流水绕梁_${clamped}层`)
-      } else if (now < raoliangBaseEnd) {
-        buffs.push('绕梁')
-      }
       if (zhiMzActive) {
         buffs.push('徵秘章增伤')
       }
@@ -200,8 +200,8 @@ function simulateMowenWu(hasteVal, delayFrames, durationSec = 300, isCW = false)
     }
   }
 
-  // 影子攻击周期：24帧（1.5s）
-  let shadowNextAtk = 24
+  // 影子攻击周期：魔盒 Buff 71071 实锤 Interval = 16 帧（1.0s），Count = 20（存在 20s）
+  let shadowNextAtk = 16
   const advanceEvents = (toT) => {
     while (shangNextTick !== null && shangNextTick <= toT && shangNextTick <= T) {
       const now = shangNextTick
@@ -220,24 +220,24 @@ function simulateMowenWu(hasteVal, delayFrames, durationSec = 300, isCW = false)
       if (sc > 0) {
         recordHit('宫·影', getPlayerBuffs(shadowNextAtk, { isShadow: true }), sc)
       }
-      shadowNextAtk += 24
+      shadowNextAtk += 16
     }
   }
 
   while (t < T) {
-    // 技能释放前延迟等待（严格对齐官方无方_悟模拟器：首招无延迟，倒读条完整结束后下一招无延迟）
-    if (gcdCastCount > 0 && !prevCanCompensateDelay && delayFrames > 0) {
+    // 武学助手实测校准：每次施法衔接均存在响应延迟（首招无延迟，倒读条后同样存在武学助手轮询延迟）
+    if (gcdCastCount > 0 && delayFrames > 0) {
       const delayedT = t + delayFrames
       advanceEvents(delayedT)
       t = delayedT
       if (t >= T) break
     }
 
-    // 更新疏影横斜充能
+    // 更新疏影横斜充能（实测 300s 11 次：2 层充能，28s = 448 帧充能）
     if (shuyingCharges < 2 && shuyingRechargeStart !== null) {
-      while (shuyingCharges < 2 && t >= shuyingRechargeStart + 320) {
+      while (shuyingCharges < 2 && t >= shuyingRechargeStart + 448) {
         shuyingCharges += 1
-        shuyingRechargeStart = shuyingCharges < 2 ? shuyingRechargeStart + 320 : null
+        shuyingRechargeStart = shuyingCharges < 2 ? shuyingRechargeStart + 448 : null
       }
     }
 
@@ -264,7 +264,7 @@ function simulateMowenWu(hasteVal, delayFrames, durationSec = 300, isCW = false)
         windPendantEnd = t + 15 * FPS
         windPendantReady = t + 180 * FPS
       }
-      cd.高山 = t + 960 // 60s
+      cd.高山 = t + 720 // 45s（实测 JCL 300s 稳定施放 7 次）
       gaoshanEnd = t + 400 // 25s
       raoliangStackEnd = t + 80 // 前 5s
       onQinCast(t)
@@ -292,7 +292,7 @@ function simulateMowenWu(hasteVal, delayFrames, durationSec = 300, isCW = false)
       advanceEvents(nt)
       t = nt
     } else if (sk === '清绝') {
-      cd.清绝 = t + 160 // 10s
+      cd.清绝 = t + 352 // 22s（实测 JCL 300s 施放 13 次）
       addShadows(t, 2) // 秘章产 2 影子
       checkCWProc(t)
       recordHit('清绝影歌·悟', getPlayerBuffs(t))
@@ -306,7 +306,7 @@ function simulateMowenWu(hasteVal, delayFrames, durationSec = 300, isCW = false)
         shuyingRechargeStart = t
       }
       shuyingCharges -= 1
-      addShadows(t, 2) // 秘章产 2 影子
+      addShadows(t, 1) // 实测 JCL 宫·影 1092 次对齐（1 影 + Buff 71071 16帧/跳）
       gcdCastCount += 1
       prevCanCompensateDelay = false
       const nt = t + gcdF

@@ -1,4 +1,5 @@
-import { 初始化心法数据 } from '@/数据/数据工具/获取当前数据'
+import 获取当前数据, { 初始化心法数据 } from '@/数据/数据工具/获取当前数据'
+import { 附魔列表 } from '@/数据/附魔'
 import useCycle from '@/hooks/use-cycle'
 import 根据装备信息获取基础属性 from '@/功能模块/基础设置/属性录入/配装器/工具函数/根据装备信息获取基础属性'
 import { 获取角色需要展示的面板数据 } from '@/功能模块/基础设置/面板信息/工具'
@@ -90,9 +91,11 @@ describe('莫问_悟 苍生铸世 50级计算器端到端验证', () => {
       .sort((a, b) => b.总伤 - a.总伤)
     console.log('=== 技能占比拆解（低延迟1帧）===', breakdown)
 
-    // 验证 54级木桩 5分钟武学助手 DPS 在 3.5W~3.7W 区间（同步 3.0.5 武器无双 75.69% 后）
+    // 验证 54级木桩 5分钟武学助手 DPS 在 3.5W~3.85W 区间（JCL校准官方系数+58%非侠后，2帧延迟 36604、1帧 37670）
     expect(res1.秒伤).toBeGreaterThanOrEqual(34000)
-    expect(res1.秒伤).toBeLessThanOrEqual(37500)
+    expect(res1.秒伤).toBeLessThanOrEqual(38500)
+    expect(res2.秒伤).toBeGreaterThanOrEqual(34000)
+    expect(res2.秒伤).toBeLessThanOrEqual(37500)
   })
 
   test('2. 全部14档加速阈值（含336/1047/1876）三套循环选档校验与DPS校验', () => {
@@ -267,5 +270,62 @@ describe('莫问_悟 苍生铸世 50级计算器端到端验证', () => {
       buildState(buildNearBoundary(3252), 1),
     ).秒伤
     expect(dps90).toBeGreaterThan(dps72)
+  })
+
+  test('5. 真实JCL(桑亭叙暮 23207装分 464速 300s=46867 DPS) 逐技能占比与总伤回归校验', () => {
+    const 数据 = 获取当前数据()
+    const byPos = (p: string) => (数据.装备数据 as any)[p] || []
+    const enc = (p: string, s: string) =>
+      附魔列表.find((e: any) => (e.附魔支持部位 || []).includes(p) && e.附魔效果简写 === s)?.id
+    const findItem = (pos: string, name: string, lv: number) =>
+      byPos(pos).find((x: any) => x.装备名称 === name && x.装备品级 === lv)
+
+    const eqSang = 根据装备信息获取基础属性({
+      装备列表: (
+        [
+          ['帽子', byPos('帽子').find((x: any) => x.id === 114855), enc('帽子', '攻击+72'), 6],
+          ['衣服', byPos('衣服').find((x: any) => x.id === 112354), undefined, 6],
+          ['腰带', byPos('腰带').find((x: any) => x.id === 112258), enc('腰带', '体质+36'), 6],
+          ['护腕', findItem('护腕', '清尘雨', 1280), enc('护腕', '无双+90'), 6],
+          ['下装', findItem('下装', '冥关孤渡·绝骨下裳', 1110), enc('下装', '根骨+72'), 6],
+          ['鞋子', byPos('鞋子').find((x: any) => x.id === 114861), enc('鞋子', '攻击+72'), 6],
+          ['项链', byPos('项链').find((x: any) => x.id === 51481), undefined, 6],
+          ['腰坠', byPos('腰坠').find((x: any) => x.id === 51365), enc('腰坠', '体质+72'), 8],
+          ['戒指', findItem('戒指', '烟笼春', 1280), enc('戒指', '攻击+72'), 6],
+          ['戒指', findItem('戒指', '贯昴指环', 1200), enc('戒指', '攻击+72'), 6],
+          ['暗器', byPos('暗器').find((x: any) => x.id === 48009), enc('暗器', '根骨+90'), 6],
+          ['武器', findItem('武器', '执舆琴', 1110), undefined, 6],
+        ] as Array<[string, any, number | undefined, number]>
+      ).map(([pos, item, e, ref], i) => ({
+        id: item.id,
+        装备部位: pos,
+        装备部位索引: `_${i + 1}`,
+        当前精炼等级: ref,
+        镶嵌孔数组: (item.镶嵌孔数组 || []).map((h: any) => ({
+          镶嵌类型: h.镶嵌类型,
+          镶嵌宝石等级: 6,
+        })),
+        附魔: e,
+      })),
+      五彩石: '彩·见切·灭气·激流(伍)',
+      装备增益: { 大附魔_伤帽: 2, 大附魔_伤腰: 2, 大附魔_伤腕: 2 },
+    } as any)
+
+    const res2 = 执行秒伤计算({ 是否郭氏计算: true, 计算技能详情: true }, () =>
+      buildState(eqSang, 2),
+    )
+    // 实测 JCL 300s 总 DPS = 46867；2帧延迟模拟 47471（+1.29%）
+    expect(res2.秒伤).toBeGreaterThanOrEqual(45500)
+    expect(res2.秒伤).toBeLessThanOrEqual(48500)
+
+    const pctOf = (name: string) => {
+      const hit = res2.计算结果技能列表.find((s) => (s.统计名称 || s.技能名称) === name)
+      return hit ? (hit.技能总输出 / res2.总伤) * 100 : 0
+    }
+    // 实测 JCL 占比：徵·悟 31.6%、商(DOT) 16.4%、宫·影 12.0%、清绝影歌·悟 1.7%
+    expect(pctOf('徵·悟')).toBeCloseTo(31.6, 0)
+    expect(pctOf('商·悟(DOT)')).toBeCloseTo(16.4, 0)
+    expect(pctOf('宫·影')).toBeCloseTo(12.0, 0)
+    expect(pctOf('清绝影歌·悟')).toBeCloseTo(1.7, 0)
   })
 })
