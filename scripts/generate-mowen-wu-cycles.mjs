@@ -224,10 +224,14 @@ function simulateMowenWu(hasteVal, delayFrames, durationSec = 300, isCW = false)
     }
   }
 
+  // 武学助手固有轮询间隔（游戏机制：武学助手无法预输入，每招衔接存在约 2 帧 / 0.125s 固有轮询停顿，叠加网络延迟）
+  const ASSISTANT_POLL_FRAMES = 2
+  const effectiveDelay = delayFrames + ASSISTANT_POLL_FRAMES
+
   while (t < T) {
-    // 武学助手实测校准：每次施法衔接均存在响应延迟（首招无延迟，倒读条后同样存在武学助手轮询延迟）
-    if (gcdCastCount > 0 && delayFrames > 0) {
-      const delayedT = t + delayFrames
+    // 技能释放前延迟等待（首招无延迟，后续每招计入武学助手 2 帧固有轮询 + 玩家网络延迟）
+    if (gcdCastCount > 0 && effectiveDelay > 0) {
+      const delayedT = t + effectiveDelay
       advanceEvents(delayedT)
       t = delayedT
       if (t >= T) break
@@ -424,7 +428,7 @@ const files = [
       name: '武学助手_紫武_5分钟',
       title: '武学助手_紫武_5分钟',
       tag: '紫武',
-      note: '苍生铸世50级莫问·悟武学助手5分钟模拟（起手商→清绝→疏影→不愧君→高山后开助手），含《徵·悟·秘章》35%窗口、倒读条延迟补偿、风特效腰坠对齐爆发窗及全部14档加速阈值×5档延迟。',
+      note: '苍生铸世50级莫问·悟武学助手5分钟模拟（起手商→清绝→疏影→不愧君→高山后开助手），依据5分钟实测JCL校准，内置武学助手2帧固有轮询间隔+网络延迟、《徵·悟·秘章》35%窗口、风特效腰坠及全部14档加速阈值×5档延迟。',
       durationSec: 300,
       isCW: false,
     },

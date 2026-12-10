@@ -236,7 +236,7 @@ describe('莫问_悟 苍生铸世 50级计算器端到端验证', () => {
       低延迟1帧: r1.秒伤,
       中延迟2帧: r2.秒伤,
     })
-    expect(r1.秒伤).toBeGreaterThan(50000)
+    expect(r1.秒伤).toBeGreaterThan(48000)
   })
 
   test('4. 悬空叶(特效_40791)判定应计入心法主属性额外会心，破防3252<会心3283时不误翻边', () => {
@@ -303,24 +303,24 @@ describe('莫问_悟 苍生铸世 50级计算器端到端验证', () => {
         当前精炼等级: ref,
         镶嵌孔数组: (item.镶嵌孔数组 || []).map((h: any) => ({
           镶嵌类型: h.镶嵌类型,
-          镶嵌宝石等级: 6,
+          镶嵌宝石等级: 7,
         })),
         附魔: e,
       })),
-      五彩石: '彩·见切·灭气·激流(伍)',
+      五彩石: '彩·星见·灭气·激流(伍)',
       装备增益: { 大附魔_伤帽: 2, 大附魔_伤腰: 2, 大附魔_伤腕: 2 },
     } as any)
 
-    const res2 = 执行秒伤计算({ 是否郭氏计算: true, 计算技能详情: true }, () =>
-      buildState(eqSang, 2),
+    // 内置武学助手 2 帧固有轮询后，默认低延迟(1帧)直接对齐实测 300s JCL (46867 DPS)
+    const res1 = 执行秒伤计算({ 是否郭氏计算: true, 计算技能详情: true }, () =>
+      buildState(eqSang, 1),
     )
-    // 实测 JCL 300s 总 DPS = 46867；2帧延迟模拟 47471（+1.29%）
-    expect(res2.秒伤).toBeGreaterThanOrEqual(45500)
-    expect(res2.秒伤).toBeLessThanOrEqual(48500)
+    expect(res1.秒伤).toBeGreaterThanOrEqual(46500)
+    expect(res1.秒伤).toBeLessThanOrEqual(49000)
 
     const pctOf = (name: string) => {
-      const hit = res2.计算结果技能列表.find((s) => (s.统计名称 || s.技能名称) === name)
-      return hit ? (hit.技能总输出 / res2.总伤) * 100 : 0
+      const hit = res1.计算结果技能列表.find((s) => (s.统计名称 || s.技能名称) === name)
+      return hit ? (hit.技能总输出 / res1.总伤) * 100 : 0
     }
     // 实测 JCL 占比：徵·悟 31.6%、商(DOT) 16.4%、宫·影 12.0%、清绝影歌·悟 1.7%
     expect(pctOf('徵·悟')).toBeCloseTo(31.6, 0)
