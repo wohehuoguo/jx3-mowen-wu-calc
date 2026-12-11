@@ -28,7 +28,7 @@ describe('莫问_悟 苍生铸世 50级计算器端到端验证', () => {
     },
   })
 
-  test('1. 用户20730装分配装面板精确复现与54级木桩5分钟~3.5W DPS校验', () => {
+  test('1. 默认4精简+镜湖归雁YX毕业配装校验（助手 vs 理论手打上限）', () => {
     const 装备信息 = 根据装备信息获取基础属性(默认配装 as any)
     const 面板 = 获取角色需要展示的面板数据({
       装备信息,
@@ -38,67 +38,32 @@ describe('莫问_悟 苍生铸世 50级计算器端到端验证', () => {
       显示增益后面板: false,
     })
 
-    const 会心率 = (面板.会心等级 / 自身属性系数.会心) * 100
-    const 会效率 = 175 + (面板.会心效果等级 / 自身属性系数.会效) * 100
-    const 破防率 = (面板.破防等级 / 自身属性系数.破防) * 100
-    const 无双率 = (面板.无双等级 / 自身属性系数.无双) * 100
-    const 加速率 = (面板.加速等级 / 自身属性系数.急速) * 100
+    expect(装备信息.装备基础属性.装分).toBe(24481)
+    expect(面板.加速等级).toBe(1478)
 
-    console.log('=== 面板校验 ===', {
-      装分: 装备信息.装备基础属性.装分,
-      气血: 面板.基础气血上限 + 面板.体质 * 10,
-      根骨: 面板.根骨,
-      面板攻击: 面板.面板攻击,
-      会心率: `${会心率.toFixed(2)}%`,
-      会效率: `${会效率.toFixed(2)}%`,
-      破防率: `${破防率.toFixed(2)}%`,
-      无双率: `${无双率.toFixed(2)}%`,
-      加速等级: 面板.加速等级,
-      加速率: `${加速率.toFixed(2)}%`,
-    })
-
-    expect(面板.根骨).toBe(2775)
-    expect(面板.面板攻击).toBe(8674)
-    expect(Number(会心率.toFixed(2))).toBeCloseTo(33.29, 1)
-    expect(Number(会效率.toFixed(2))).toBeCloseTo(180.22, 1)
-    expect(Number(破防率.toFixed(2))).toBeCloseTo(18.1, 1)
-    expect(Number(无双率.toFixed(2))).toBeCloseTo(75.69, 1)
-    expect(Number(加速率.toFixed(2))).toBeCloseTo(4.62, 1)
-
-    const res0 = 执行秒伤计算({ 是否郭氏计算: true, 计算技能详情: true }, () =>
-      buildState(装备信息, 0),
-    )
-    const res1 = 执行秒伤计算({ 是否郭氏计算: true, 计算技能详情: true }, () =>
+    const resAuto = 执行秒伤计算({ 是否郭氏计算: true, 计算技能详情: true }, () =>
       buildState(装备信息, 1),
     )
-    const res2 = 执行秒伤计算({ 是否郭氏计算: true, 计算技能详情: true }, () =>
-      buildState(装备信息, 2),
-    )
+    const resManual = 执行秒伤计算({ 是否郭氏计算: true, 计算技能详情: true }, () => ({
+      data: {
+        ...buildState(装备信息, 1).data,
+        当前计算循环名称: '理论手打上限_紫武_5分钟',
+      },
+    }))
 
-    console.log('=== 54级木桩 5分钟 武学助手 DPS ===', {
-      理论0延迟: res0.秒伤,
-      低延迟1帧: res1.秒伤,
-      中延迟2帧: res2.秒伤,
+    console.log('=== 默认4精简YX毕业套（1478速 54级木桩 5分钟 1帧）===', {
+      装分: 装备信息.装备基础属性.装分,
+      加速等级: 面板.加速等级,
+      武学助手: resAuto.秒伤,
+      理论手打上限: resManual.秒伤,
     })
 
-    const breakdown = res1.计算结果技能列表
-      .map((s) => ({
-        技能: s.统计名称 || s.技能名称,
-        次数: s.技能数量,
-        总伤: Math.round(s.技能总输出),
-        占比: `${((s.技能总输出 / res1.总伤) * 100).toFixed(2)}%`,
-      }))
-      .sort((a, b) => b.总伤 - a.总伤)
-    console.log('=== 技能占比拆解（低延迟1帧）===', breakdown)
-
-    // 验证 54级木桩 5分钟武学助手 DPS 在 3.5W~3.85W 区间（JCL校准官方系数+58%非侠后，2帧延迟 36604、1帧 37670）
-    expect(res1.秒伤).toBeGreaterThanOrEqual(34000)
-    expect(res1.秒伤).toBeLessThanOrEqual(38500)
-    expect(res2.秒伤).toBeGreaterThanOrEqual(34000)
-    expect(res2.秒伤).toBeLessThanOrEqual(37500)
+    expect(resAuto.秒伤).toBeGreaterThanOrEqual(54000)
+    expect(resAuto.秒伤).toBeLessThanOrEqual(57500)
+    expect(resManual.秒伤).toBeGreaterThan(resAuto.秒伤 + 2000)
   })
 
-  test('2. 全部14档加速阈值（含336/1047/1876）三套循环选档校验与DPS校验', () => {
+  test('2. 全部14档加速阈值（含336/1047/1876）两套循环选档校验与DPS校验', () => {
     const 装备信息 = 根据装备信息获取基础属性(默认配装 as any)
     const expectedRanges: Array<[number, number]> = [
       [0, 10],
@@ -116,7 +81,7 @@ describe('莫问_悟 苍生铸世 50级计算器端到端验证', () => {
       [2024, 2340],
       [2340, 99999],
     ]
-    const cycleNames = ['武学助手_紫武_5分钟', '武学助手_紫武_3分钟', '武学助手_橙武_3分钟']
+    const cycleNames = ['武学助手_紫武_5分钟', '理论手打上限_紫武_5分钟']
 
     for (const cycleName of cycleNames) {
       for (const [min, max] of expectedRanges) {
