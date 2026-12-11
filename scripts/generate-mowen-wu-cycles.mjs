@@ -141,14 +141,15 @@ function simulateMowenWu(
   }
 
   const activeShadows = (now) => {
-    shadows = shadows.filter((endF) => endF > now)
+    shadows = shadows.filter((s) => s.endF >= now)
     return Math.min(shadows.length, 5)
   }
 
   const addShadows = (now, n) => {
-    shadows = shadows.filter((endF) => endF > now)
+    shadows = shadows.filter((s) => s.endF >= now)
     for (let i = 0; i < n; i++) {
-      shadows.push(now + 320)
+      // 魔盒 Buff 71071 实锤：每个影子独立按 Interval=16帧（1.0s）、Count=20（存在 20s = 320帧）攻击
+      shadows.push({ nextTick: now + 16, ticksLeft: 20, endF: now + 320 })
     }
     if (shadows.length > 5) {
       shadows = shadows.slice(shadows.length - 5)
@@ -207,8 +208,7 @@ function simulateMowenWu(
     }
   }
 
-  // 影子攻击周期：魔盒 Buff 71071 实锤 Interval = 16 帧（1.0s），Count = 20（存在 20s）
-  let shadowNextAtk = 16
+  // 影子攻击周期：魔盒 Buff 71071 实锤 Interval = 16 帧（1.0s），Count = 20（每个影子独立计时 20 跳）
   const advanceEvents = (toT) => {
     while (shangNextTick !== null && shangNextTick <= toT && shangNextTick <= T) {
       const now = shangNextTick
@@ -222,13 +222,22 @@ function simulateMowenWu(
         shangStacks = 0
       }
     }
-    while (shadowNextAtk <= toT && shadowNextAtk <= T) {
-      const sc = activeShadows(shadowNextAtk)
-      if (sc > 0) {
-        recordHit('宫·影', getPlayerBuffs(shadowNextAtk, { isShadow: true }), sc)
+    while (true) {
+      let earliest = null
+      for (const s of shadows) {
+        if (s.ticksLeft > 0 && s.nextTick <= toT && s.nextTick <= T) {
+          if (earliest === null || s.nextTick < earliest.nextTick) {
+            earliest = s
+          }
+        }
       }
-      shadowNextAtk += 16
+      if (earliest === null) break
+      const tickT = earliest.nextTick
+      recordHit('宫·影', getPlayerBuffs(tickT, { isShadow: true }), 1)
+      earliest.ticksLeft -= 1
+      earliest.nextTick += 16
     }
+    shadows = shadows.filter((s) => s.endF >= Math.min(toT, T))
   }
 
   // 武学助手固有轮询间隔（游戏机制：武学助手无法预输入，每招衔接存在约 2 帧 / 0.125s 固有轮询停顿；手打上限为 0）
@@ -306,6 +315,8 @@ function simulateMowenWu(
       addShadows(t, 2) // 秘章产 2 影子
       checkCWProc(t)
       recordHit('清绝影歌·悟', getPlayerBuffs(t))
+      // 魔盒实锤 Skill 101138 SkillEventMask1 = 2097216（含 Bit 64），在高山流水期间同样触发 102057 额外伤害
+      triggerGaoshanExtra(t)
       gcdCastCount += 1
       prevCanCompensateDelay = false
       const nt = t + gcdF
@@ -330,6 +341,8 @@ function simulateMowenWu(
         addShadows(hitT, 1) // 绝篇产 1 影子
         checkCWProc(hitT)
         recordHit('不愧君·悟', getPlayerBuffs(hitT))
+        // 魔盒实锤 Skill 101141 SkillEventMask1 = 1088（含 Bit 64），在高山流水期间同样触发 102057 额外伤害
+        triggerGaoshanExtra(hitT)
       }
       gcdCastCount += 1
       prevCanCompensateDelay = false
