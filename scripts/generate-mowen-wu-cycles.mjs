@@ -6,12 +6,14 @@
  * 1. 《徵·悟·秘章》：完整运功后 5 秒（80 帧）内下一个【徵·悟】伤害提高 35%（358/1024）
  * 2. 倒读条延迟补偿（对齐官方无方_悟模拟器）：完整读完倒读条技能【徵·悟】后衔接下一招延迟等待为 0；首招延迟为 0
  * 3. 风特效腰坠快照：对齐【高山流水·悟】爆发期开启（180s CD，持续 15s），未装备腰坠时引擎自动忽略该快照
- * 4. 影子攻击：依据魔盒 Buff 71071（移动端_影子搜索目标），每个影子存在 20s，最多 5 个同时在场
+ * 4. 影子最多同时存在 5 个。疏影横斜和清绝影歌单次各召两只影子，不愧君召一只。
  */
 import fs from 'node:fs'
 import path from 'node:path'
 
 const FPS = 16
+// 单次实测双影合计 28 次，不愧君的单影 14 次。
+const HITS_PER_SHADOW = 14
 const LEVEL = 50
 const HASTE_COEF = 10.21 * (33 * LEVEL - 660) // 10107.9
 
@@ -76,16 +78,16 @@ const getRaidSnapshotBuffs = (frame) => {
  * 模拟一次莫问·悟 16帧/秒 循环（打满 targetGaoshanWaves 波高山流水·悟 25s 爆发并在当前招式完整出伤后收尾）
  * @param {number} hasteVal 加速等级
  * @param {number} delayFrames 网络延迟帧数 (0~4)
- * @param {number} targetGaoshanWaves 目标高山流水波数（默认 6 波，约 256s~265s 动态收尾，无半截截断）
+ * @param {number} targetGaoshanWaves 目标高山流水波数（默认 6 波，爆发结束后动态收尾）
  * @param {boolean} isCW 是否大橙武模拟
- * @param {number} assistantPollFrames 武学助手固有轮询帧数（武学助手=2，理论手打上限=0）
+ * @param {boolean} useAssistant 使用武学助手的技能优先级和轮询间隔
  */
 function simulateMowenWu(
   hasteVal,
   delayFrames,
   targetGaoshanWaves = 6,
   isCW = false,
-  assistantPollFrames = 2,
+  useAssistant = true,
 ) {
   const T_SAFE_MAX = 400 * FPS
   const gcdF = actualFrames(16, hasteVal)
@@ -94,15 +96,16 @@ function simulateMowenWu(
   const shangInt = actualFrames(32, hasteVal)
 
   let t = 0
-  const cd = { 高山: 0, 商: 0, 清绝: 0, 不愧君: 0 }
-  let shuyingCharges = 2
-  let shuyingRechargeStart = null
+  const cd = { 高山: 0, 商: 0, 清绝: 0, 疏影: 0, 不愧君: 0 }
 
-  // 起手：商 -> 清绝 -> 疏影 -> 不愧君 -> 高山 -> 进入武学助手
-  const opener = ['商', '清绝', '疏影', '不愧君', '高山']
+  const skillPriority = useAssistant
+    ? ['高山', '不愧君', '疏影', '清绝', '商']
+    : ['高山', '商', '清绝', '疏影', '不愧君']
+  // 武学助手从第一招就按优先级选技，手打循环使用固定起手。
+  const opener = useAssistant ? [] : ['商', '清绝', '疏影', '不愧君', '高山']
   let openerIdx = 0
 
-  let shadows = [] // 影子对象数组（每个独立按 16 帧/跳×20 跳，存在 320 帧，上限 5 个）
+  let shadows = [] // 影子对象数组（每个独立按 16 帧/跳，存在 320 帧，上限 5 个）
   let gaoshanEnd = 0 // 高山流水 Buff 结束帧（持续 25s = 400帧）
   let gaoshanWaves = 0 // 已开启的高山流水波数
   let raoliangStackEnd = 0 // 71653 高山流水前 5s（80帧）可叠绕梁窗口
@@ -129,6 +132,7 @@ function simulateMowenWu(
   let shangStacks = 0
   let shangTicksLeft = 0
   let shangNextTick = null
+  let shangTickCount = 0
 
   // 技能统计 Map: skillName -> Map(buffKey -> count)
   const skillBuckets = new Map()
@@ -141,16 +145,10 @@ function simulateMowenWu(
     m.set(key, (m.get(key) || 0) + count)
   }
 
-  const activeShadows = (now) => {
-    shadows = shadows.filter((s) => s.endF >= now)
-    return Math.min(shadows.length, 5)
-  }
-
   const addShadows = (now, n) => {
     shadows = shadows.filter((s) => s.endF >= now)
     for (let i = 0; i < n; i++) {
-      // 魔盒 Buff 71071 实锤：每个影子独立按 Interval=16帧（1.0s）、Count=20（存在 20s = 320帧）攻击
-      shadows.push({ nextTick: now + 16, ticksLeft: 20, endF: now + 320 })
+      shadows.push({ nextTick: now + 16, ticksLeft: HITS_PER_SHADOW, endF: now + 320 })
     }
     if (shadows.length > 5) {
       shadows = shadows.slice(shadows.length - 5)
@@ -159,7 +157,8 @@ function simulateMowenWu(
 
   const getPlayerBuffs = (now, { zhiMzActive = false, isShadow = false } = {}) => {
     const buffs = []
-    const sc = activeShadows(now)
+    // DOT 可先查询较晚的时间点，等两类伤害都结算后再清理到期的影子。
+    const sc = shadows.filter((shadow) => shadow.endF >= now).length
     if (sc > 0) {
       buffs.push(`影杀_${sc}层`)
     }
@@ -212,12 +211,13 @@ function simulateMowenWu(
   // 动态终止帧：打满 targetGaoshanWaves 波高山流水后，待该波 25s 爆发结束且当前招式完整打完即收尾
   const getStopFrame = () => (gaoshanWaves >= targetGaoshanWaves ? gaoshanEnd : T_SAFE_MAX)
 
-  // 影子攻击周期：魔盒 Buff 71071 实锤 Interval = 16 帧（1.0s），Count = 20（每个影子独立计时 20 跳）
+  // 影子每隔 16 帧结算一跳，达到次数上限后停止出伤。
   const advanceEvents = (toT) => {
     while (shangNextTick !== null && shangNextTick <= toT) {
       const now = shangNextTick
       const buffs = getPlayerBuffs(now)
       recordHit('商·悟(DOT)', buffs, shangStacks)
+      shangTickCount += 1
       shangTicksLeft -= 1
       if (shangTicksLeft > 0) {
         shangNextTick += shangInt
@@ -245,7 +245,7 @@ function simulateMowenWu(
   }
 
   // 武学助手固有轮询间隔（游戏机制：武学助手无法预输入，每招衔接存在约 2 帧 / 0.125s 固有轮询停顿；手打上限为 0）
-  const effectiveDelay = delayFrames + assistantPollFrames
+  const effectiveDelay = delayFrames + (useAssistant ? 2 : 0)
 
   while (t < getStopFrame()) {
     // 技能释放前延迟等待（首招无延迟，后续每招计入武学助手 2 帧固有轮询 + 玩家网络延迟）
@@ -256,29 +256,11 @@ function simulateMowenWu(
       if (t >= getStopFrame()) break
     }
 
-    // 更新疏影横斜充能（实测 300s 11 次：2 层充能，28s = 448 帧充能）
-    if (shuyingCharges < 2 && shuyingRechargeStart !== null) {
-      while (shuyingCharges < 2 && t >= shuyingRechargeStart + 448) {
-        shuyingCharges += 1
-        shuyingRechargeStart = shuyingCharges < 2 ? shuyingRechargeStart + 448 : null
-      }
-    }
-
     let sk
     if (openerIdx < opener.length) {
       sk = opener[openerIdx++]
-    } else if (t >= cd.高山) {
-      sk = '高山'
-    } else if (t >= cd.商) {
-      sk = '商'
-    } else if (t >= cd.清绝) {
-      sk = '清绝'
-    } else if (shuyingCharges > 0) {
-      sk = '疏影'
-    } else if (t >= cd.不愧君) {
-      sk = '不愧君'
     } else {
-      sk = '徵'
+      sk = skillPriority.find((skill) => t >= cd[skill]) ?? '徵'
     }
 
     if (sk === '高山') {
@@ -316,7 +298,7 @@ function simulateMowenWu(
       advanceEvents(nt)
       t = nt
     } else if (sk === '清绝') {
-      cd.清绝 = t + 352 // 22s（实测 JCL 300s 施放 13 次）
+      cd.清绝 = t + 20 * FPS
       addShadows(t, 2) // 秘章产 2 影子
       checkCWProc(t)
       recordHit('清绝影歌·悟', getPlayerBuffs(t))
@@ -328,19 +310,16 @@ function simulateMowenWu(
       advanceEvents(nt)
       t = nt
     } else if (sk === '疏影') {
-      if (shuyingCharges === 2) {
-        shuyingRechargeStart = t
-      }
-      shuyingCharges -= 1
-      addShadows(t, 2) // 《疏影横斜·悟·秘章》：额外召唤 1 个影子（共 2 影，场上最多同时存在 5 影，超出顶掉最旧）
+      cd.疏影 = t + 15 * FPS
+      addShadows(t, 2) // 秘章产 2 影子
       gcdCastCount += 1
       prevCanCompensateDelay = false
       const nt = t + gcdF
       advanceEvents(nt)
       t = nt
     } else if (sk === '不愧君') {
-      cd.不愧君 = t + 240 // 15s
       const hitT = t + bkjCast
+      cd.不愧君 = hitT + 15 * FPS // 运功完成后开始调息
       advanceEvents(hitT)
       addShadows(hitT, 1) // 绝篇产 1 影子
       checkCWProc(hitT)
@@ -392,6 +371,7 @@ function simulateMowenWu(
       技能名称: skillName,
       技能增益列表,
       技能数量: totalCount,
+      ...(skillName === '商·悟(DOT)' ? { 统计次数: shangTickCount } : {}),
       技能等级: 1,
     })
   }
@@ -409,13 +389,13 @@ function buildCycleJson({
   note,
   targetGaoshanWaves,
   isCW,
-  assistantPollFrames,
+  useAssistant,
   provider,
 }) {
   const 循环详情 = []
   for (const h of HASTE_RANGES) {
     for (const delay of [0, 1, 2, 3, 4]) {
-      const res = simulateMowenWu(h.sample, delay, targetGaoshanWaves, isCW, assistantPollFrames)
+      const res = simulateMowenWu(h.sample, delay, targetGaoshanWaves, isCW, useAssistant)
       循环详情.push({
         循环加速等级: h.level,
         循环加速值范围: h.range,
@@ -452,10 +432,10 @@ const files = [
       title: '武学助手·紫武（6波高山）',
       tag: '紫武·助手',
       provider: '16帧武学助手模拟',
-      note: '苍生铸世50级莫问·悟武学助手模拟（紫武，6波高山流水爆发完整收尾约256~265秒，避免硬切截断），内置武学助手2帧固有轮询+网络延迟、《徵·悟·秘章》35%窗口、风特效腰坠及全部14档加速阈值×5档延迟。',
+      note: '苍生铸世50级莫问·悟武学助手模拟（紫武，6波高山流水爆发完整收尾），优先级为高山、不愧君、疏影、清绝、商、徵，内置武学助手2帧固有轮询+网络延迟、《徵·悟·秘章》35%窗口、风特效腰坠及全部14档加速阈值×5档延迟。',
       targetGaoshanWaves: 6,
       isCW: false,
-      assistantPollFrames: 2,
+      useAssistant: true,
     },
   },
   {
@@ -468,7 +448,7 @@ const files = [
       note: '苍生铸世50级莫问·悟理论手打上限模拟（紫武，6波高山流水爆发完整收尾约255~262秒，避免硬切截断），利用预输入消除武学助手2帧轮询停顿（仅计玩家网络延迟），支持全部14档加速阈值×5档延迟。',
       targetGaoshanWaves: 6,
       isCW: false,
-      assistantPollFrames: 0,
+      useAssistant: false,
     },
   },
 ]

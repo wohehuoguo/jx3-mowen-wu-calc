@@ -4,6 +4,7 @@ import useCycle from '@/hooks/use-cycle'
 import 根据装备信息获取基础属性 from '@/功能模块/基础设置/属性录入/配装器/工具函数/根据装备信息获取基础属性'
 import { 获取角色需要展示的面板数据 } from '@/功能模块/基础设置/面板信息/工具'
 import { 执行秒伤计算 } from '@/计算模块/执行秒伤计算'
+import { 格式化技能统计次数, 获取技能统计数据 } from '@/功能模块/计算结果/结果统计/util'
 import { 自身属性系数 } from '@/数据/常量'
 import 默认配装 from '../默认数据/配装'
 
@@ -58,8 +59,7 @@ describe('莫问_悟 苍生铸世 50级计算器端到端验证', () => {
       理论手打上限: resManual.秒伤,
     })
 
-    expect(resAuto.秒伤).toBeGreaterThanOrEqual(56500)
-    expect(resAuto.秒伤).toBeLessThanOrEqual(60000)
+    expect(resAuto.秒伤).toBe(56793)
     expect(resManual.秒伤).toBeGreaterThan(resAuto.秒伤 + 2000)
   })
 
@@ -237,7 +237,7 @@ describe('莫问_悟 苍生铸世 50级计算器端到端验证', () => {
     expect(dps90).toBeGreaterThan(dps72)
   })
 
-  test('5. 真实JCL(桑亭叙暮 23207装分 464速 300s=46867 DPS) 逐技能占比与总伤回归校验', () => {
+  test('5. 455与727速样本配装按六波高山计算技能次数', () => {
     const 数据 = 获取当前数据()
     const byPos = (p: string) => (数据.装备数据 as any)[p] || []
     const enc = (p: string, s: string) =>
@@ -276,23 +276,35 @@ describe('莫问_悟 苍生铸世 50级计算器端到端验证', () => {
       装备增益: { 大附魔_伤帽: 2, 大附魔_伤腰: 2, 大附魔_伤腕: 2 },
     } as any)
 
-    // 桑亭叙暮实测 JCL(46867) 为 300s 且疏影未点双影秘章；补齐《疏影·秘章》双影 + 6波高山完整收尾后满秘章理论助手 DPS 约 50065
+    const 样本配装 = {
+      ...eqSang,
+      装备基础属性: { ...eqSang.装备基础属性, 加速等级: 455 },
+    }
     const res1 = 执行秒伤计算({ 是否郭氏计算: true, 计算技能详情: true }, () =>
-      buildState(eqSang, 1),
+      buildState(样本配装, 1),
     )
     expect(res1.秒伤).toBeGreaterThanOrEqual(48500)
     expect(res1.秒伤).toBeLessThanOrEqual(51500)
+    expect(res1.秒伤计算时间).toBe(259.125)
+    const 找技能 = (名称: string) => res1.计算结果技能列表.find((s) => s.技能名称 === 名称)
+    expect(找技能('高山流水·悟')?.技能数量).toBe(6)
+    expect(找技能('不愧君·悟')?.技能数量).toBe(15)
+    expect(找技能('宫·影')?.技能数量).toBe(948)
+    expect(找技能('宫·影')?.技能总输出).toBeGreaterThan(0)
 
-    const pctOf = (name: string) => {
-      const hit = res1.计算结果技能列表.find((s) => (s.统计名称 || s.技能名称) === name)
-      return hit ? (hit.技能总输出 / res1.总伤) * 100 : 0
-    }
-    // 满秘章 6波高山各核心技能占比校验（疏影双影后宫·影占比由 12.0% 升至 ~13.7%）
-    expect(pctOf('徵·悟')).toBeCloseTo(30.9, 0)
-    expect(pctOf('商·悟(DOT)')).toBeCloseTo(16.1, 0)
-    expect(pctOf('宫·影')).toBeGreaterThanOrEqual(13.0)
-    expect(pctOf('宫·影')).toBeLessThanOrEqual(14.5)
-    expect(pctOf('清绝影歌·悟')).toBeCloseTo(1.7, 0)
+    const res727 = 执行秒伤计算({ 是否郭氏计算: true, 计算技能详情: true }, () =>
+      buildState({ ...样本配装, 装备基础属性: { ...样本配装.装备基础属性, 加速等级: 727 } }, 1),
+    )
+    expect(res727.秒伤计算时间).toBe(257.9375)
+    expect(res727.秒伤).toBe(50193)
+    const 统计 = 获取技能统计数据(res727, true)
+    const 商DOT = 统计.find((技能) => 技能.显示名称 === '商(DOT)')
+    expect(商DOT?.技能数量).toBe(270)
+    expect(格式化技能统计次数(商DOT!)).toBe(139)
+    expect(统计.filter((技能) => 技能.显示名称?.startsWith('高山流水'))).toMatchObject([
+      { 显示名称: '高山流水·悟', 技能数量: 234 },
+    ])
+    expect(统计.find((技能) => 技能.技能名称 === '商·悟')?.技能数量).toBe(21)
   })
 
   test('6. 莫问·悟不应包含PC专属莫问阵(阵眼)，默认副本阵眼为易筋阵', () => {

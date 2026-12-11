@@ -6,7 +6,7 @@ import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } f
 import * as G2 from '@antv/g2'
 import { useAppSelector } from '@/hooks'
 import { use心法数据 } from '@/心法模块/心法上下文'
-import { 获取技能统计数据 } from '../结果统计/util'
+import { 格式化技能统计次数, 获取技能统计数据 } from '../结果统计/util'
 import './index.css'
 
 function 技能统计图表(_, ref) {
@@ -28,7 +28,7 @@ function 技能统计图表(_, ref) {
     return res.map((item) => {
       return {
         ...item,
-        技能数量: Number.isInteger(item.技能数量) ? item.技能数量 : item.技能数量.toFixed(2),
+        技能数量: 格式化技能统计次数(item),
         key: item.显示名称 || item?.技能名称 || item.统计名称,
         技能总输出: Math.floor(item.技能总输出) || 0,
         会心期望: `${item.会心几率 ? (item.会心几率 * 100).toFixed(2) : 0}%`,

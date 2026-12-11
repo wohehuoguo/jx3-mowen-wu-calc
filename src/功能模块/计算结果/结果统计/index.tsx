@@ -4,7 +4,7 @@ import { useAppSelector } from '@/hooks'
 import { use心法数据 } from '@/心法模块/心法上下文'
 import { 当前计算结果类型 } from '@/@types/输出'
 import 技能结果详情容器 from './技能结果详情容器'
-import { 获取技能统计数据 } from './util'
+import { 格式化技能统计次数, 获取技能统计数据 } from './util'
 import './index.css'
 import html2canvas from 'html2canvas'
 
@@ -132,11 +132,7 @@ function 结果统计({
                           ) : null}
                         </div>
                         <div className={'dps-count'}>
-                          <span className='dps-count-1'>
-                            {Number.isInteger(item.技能数量)
-                              ? item.技能数量
-                              : item.技能数量.toFixed(2)}
-                          </span>
+                          <span className='dps-count-1'>{格式化技能统计次数(item)}</span>
                           <span className='dps-count-2'>{item.技能总输出.toFixed(2)}</span>
                           <span className='dps-count-3'>
                             {((item?.会心几率 || 0) * 100).toFixed(2)}%

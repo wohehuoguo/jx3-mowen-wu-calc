@@ -23,6 +23,7 @@ export interface 计算结果技能列表类型 {
   显示名称?: string
   技能名称: string
   技能数量: number
+  统计次数?: number
   技能等级?: string
   技能ID?: string | number
   伤害层数?: number
