@@ -293,4 +293,17 @@ describe('莫问_悟 苍生铸世 50级计算器端到端验证', () => {
     expect(pctOf('宫·影')).toBeCloseTo(12.0, 0)
     expect(pctOf('清绝影歌·悟')).toBeCloseTo(1.7, 0)
   })
+
+  test('6. 莫问·悟不应包含PC专属莫问阵(阵眼)，默认副本阵眼为易筋阵', () => {
+    const 数据 = 获取当前数据() as any
+    const 阵眼名称列表 = (数据.阵眼 || []).map((z: any) => z.阵眼名称)
+    expect(阵眼名称列表).not.toContain('莫问阵(阵眼)')
+    expect(阵眼名称列表).toContain('莫问阵')
+    expect(阵眼名称列表).toContain('易筋阵')
+    expect(阵眼名称列表).toContain('无界阵')
+    const 副本常用 = (数据.默认数据.增益快捷设置数据 || []).find(
+      (x: any) => x.快捷名称 === '副本常用',
+    )
+    expect(副本常用?.阵眼).toBe('易筋阵')
+  })
 })
