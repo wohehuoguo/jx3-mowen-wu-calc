@@ -58,8 +58,8 @@ describe('莫问_悟 苍生铸世 50级计算器端到端验证', () => {
       理论手打上限: resManual.秒伤,
     })
 
-    expect(resAuto.秒伤).toBeGreaterThanOrEqual(54000)
-    expect(resAuto.秒伤).toBeLessThanOrEqual(57500)
+    expect(resAuto.秒伤).toBeGreaterThanOrEqual(56500)
+    expect(resAuto.秒伤).toBeLessThanOrEqual(60000)
     expect(resManual.秒伤).toBeGreaterThan(resAuto.秒伤 + 2000)
   })
 
@@ -276,21 +276,22 @@ describe('莫问_悟 苍生铸世 50级计算器端到端验证', () => {
       装备增益: { 大附魔_伤帽: 2, 大附魔_伤腰: 2, 大附魔_伤腕: 2 },
     } as any)
 
-    // 内置武学助手 2 帧固有轮询后，默认低延迟(1帧)直接对齐实测 300s JCL (46867 DPS)
+    // 桑亭叙暮实测 JCL(46867) 为 300s 且疏影未点双影秘章；补齐《疏影·秘章》双影 + 6波高山完整收尾后满秘章理论助手 DPS 约 50065
     const res1 = 执行秒伤计算({ 是否郭氏计算: true, 计算技能详情: true }, () =>
       buildState(eqSang, 1),
     )
-    expect(res1.秒伤).toBeGreaterThanOrEqual(46500)
-    expect(res1.秒伤).toBeLessThanOrEqual(49000)
+    expect(res1.秒伤).toBeGreaterThanOrEqual(48500)
+    expect(res1.秒伤).toBeLessThanOrEqual(51500)
 
     const pctOf = (name: string) => {
       const hit = res1.计算结果技能列表.find((s) => (s.统计名称 || s.技能名称) === name)
       return hit ? (hit.技能总输出 / res1.总伤) * 100 : 0
     }
-    // 实测 JCL 占比：徵·悟 31.6%、商(DOT) 16.4%、宫·影 12.0%、清绝影歌·悟 1.7%
-    expect(pctOf('徵·悟')).toBeCloseTo(31.6, 0)
-    expect(pctOf('商·悟(DOT)')).toBeCloseTo(16.4, 0)
-    expect(pctOf('宫·影')).toBeCloseTo(12.0, 0)
+    // 满秘章 6波高山各核心技能占比校验（疏影双影后宫·影占比由 12.0% 升至 ~13.7%）
+    expect(pctOf('徵·悟')).toBeCloseTo(30.9, 0)
+    expect(pctOf('商·悟(DOT)')).toBeCloseTo(16.1, 0)
+    expect(pctOf('宫·影')).toBeGreaterThanOrEqual(13.0)
+    expect(pctOf('宫·影')).toBeLessThanOrEqual(14.5)
     expect(pctOf('清绝影歌·悟')).toBeCloseTo(1.7, 0)
   })
 

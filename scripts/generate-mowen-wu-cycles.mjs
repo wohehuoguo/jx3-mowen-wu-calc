@@ -332,7 +332,7 @@ function simulateMowenWu(
         shuyingRechargeStart = t
       }
       shuyingCharges -= 1
-      addShadows(t, 1) // 实测 JCL 宫·影 1092 次对齐（1 影 + Buff 71071 16帧/跳）
+      addShadows(t, 2) // 《疏影横斜·悟·秘章》：额外召唤 1 个影子（共 2 影，场上最多同时存在 5 影，超出顶掉最旧）
       gcdCastCount += 1
       prevCanCompensateDelay = false
       const nt = t + gcdF
