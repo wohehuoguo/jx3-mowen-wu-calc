@@ -73,21 +73,21 @@ const getRaidSnapshotBuffs = (frame) => {
 }
 
 /**
- * 模拟一次莫问·悟 16帧/秒 5分钟木桩循环
+ * 模拟一次莫问·悟 16帧/秒 循环（打满 targetGaoshanWaves 波高山流水·悟 25s 爆发并在当前招式完整出伤后收尾）
  * @param {number} hasteVal 加速等级
  * @param {number} delayFrames 网络延迟帧数 (0~4)
- * @param {number} durationSec 模拟时长（秒）
+ * @param {number} targetGaoshanWaves 目标高山流水波数（默认 6 波，约 256s~265s 动态收尾，无半截截断）
  * @param {boolean} isCW 是否大橙武模拟
  * @param {number} assistantPollFrames 武学助手固有轮询帧数（武学助手=2，理论手打上限=0）
  */
 function simulateMowenWu(
   hasteVal,
   delayFrames,
-  durationSec = 300,
+  targetGaoshanWaves = 6,
   isCW = false,
   assistantPollFrames = 2,
 ) {
-  const T = durationSec * FPS
+  const T_SAFE_MAX = 400 * FPS
   const gcdF = actualFrames(16, hasteVal)
   const zhiDist = channelTickDistribution(48, 8, hasteVal)
   const bkjCast = actualFrames(24, hasteVal)
@@ -102,8 +102,9 @@ function simulateMowenWu(
   const opener = ['商', '清绝', '疏影', '不愧君', '高山']
   let openerIdx = 0
 
-  let shadows = [] // 到期帧数组（每个存在 20s = 320帧，上限 5 个）
+  let shadows = [] // 影子对象数组（每个独立按 16 帧/跳×20 跳，存在 320 帧，上限 5 个）
   let gaoshanEnd = 0 // 高山流水 Buff 结束帧（持续 25s = 400帧）
+  let gaoshanWaves = 0 // 已开启的高山流水波数
   let raoliangStackEnd = 0 // 71653 高山流水前 5s（80帧）可叠绕梁窗口
   let raoliangBaseEnd = 0 // 71093 绕梁 1层（5s = 80帧）
   let raoliangGsEnd = 0 // 71654 高山流水·绕梁（5s = 80帧）
@@ -208,9 +209,12 @@ function simulateMowenWu(
     }
   }
 
+  // 动态终止帧：打满 targetGaoshanWaves 波高山流水后，待该波 25s 爆发结束且当前招式完整打完即收尾
+  const getStopFrame = () => (gaoshanWaves >= targetGaoshanWaves ? gaoshanEnd : T_SAFE_MAX)
+
   // 影子攻击周期：魔盒 Buff 71071 实锤 Interval = 16 帧（1.0s），Count = 20（每个影子独立计时 20 跳）
   const advanceEvents = (toT) => {
-    while (shangNextTick !== null && shangNextTick <= toT && shangNextTick <= T) {
+    while (shangNextTick !== null && shangNextTick <= toT) {
       const now = shangNextTick
       const buffs = getPlayerBuffs(now)
       recordHit('商·悟(DOT)', buffs, shangStacks)
@@ -225,7 +229,7 @@ function simulateMowenWu(
     while (true) {
       let earliest = null
       for (const s of shadows) {
-        if (s.ticksLeft > 0 && s.nextTick <= toT && s.nextTick <= T) {
+        if (s.ticksLeft > 0 && s.nextTick <= toT) {
           if (earliest === null || s.nextTick < earliest.nextTick) {
             earliest = s
           }
@@ -237,19 +241,19 @@ function simulateMowenWu(
       earliest.ticksLeft -= 1
       earliest.nextTick += 16
     }
-    shadows = shadows.filter((s) => s.endF >= Math.min(toT, T))
+    shadows = shadows.filter((s) => s.endF >= toT)
   }
 
   // 武学助手固有轮询间隔（游戏机制：武学助手无法预输入，每招衔接存在约 2 帧 / 0.125s 固有轮询停顿；手打上限为 0）
   const effectiveDelay = delayFrames + assistantPollFrames
 
-  while (t < T) {
+  while (t < getStopFrame()) {
     // 技能释放前延迟等待（首招无延迟，后续每招计入武学助手 2 帧固有轮询 + 玩家网络延迟）
     if (gcdCastCount > 0 && effectiveDelay > 0) {
       const delayedT = t + effectiveDelay
       advanceEvents(delayedT)
       t = delayedT
-      if (t >= T) break
+      if (t >= getStopFrame()) break
     }
 
     // 更新疏影横斜充能（实测 300s 11 次：2 层充能，28s = 448 帧充能）
@@ -283,6 +287,7 @@ function simulateMowenWu(
         windPendantEnd = t + 15 * FPS
         windPendantReady = t + 180 * FPS
       }
+      gaoshanWaves += 1
       cd.高山 = t + 720 // 45s（实测 JCL 300s 稳定施放 7 次）
       gaoshanEnd = t + 400 // 25s
       raoliangStackEnd = t + 80 // 前 5s
@@ -337,13 +342,11 @@ function simulateMowenWu(
       cd.不愧君 = t + 240 // 15s
       const hitT = t + bkjCast
       advanceEvents(hitT)
-      if (hitT <= T) {
-        addShadows(hitT, 1) // 绝篇产 1 影子
-        checkCWProc(hitT)
-        recordHit('不愧君·悟', getPlayerBuffs(hitT))
-        // 魔盒实锤 Skill 101141 SkillEventMask1 = 1088（含 Bit 64），在高山流水期间同样触发 102057 额外伤害
-        triggerGaoshanExtra(hitT)
-      }
+      addShadows(hitT, 1) // 绝篇产 1 影子
+      checkCWProc(hitT)
+      recordHit('不愧君·悟', getPlayerBuffs(hitT))
+      // 魔盒实锤 Skill 101141 SkillEventMask1 = 1088（含 Bit 64），在高山流水期间同样触发 102057 额外伤害
+      triggerGaoshanExtra(hitT)
       gcdCastCount += 1
       prevCanCompensateDelay = false
       t = hitT
@@ -355,26 +358,18 @@ function simulateMowenWu(
       }
       onQinCast(t)
       let cur = t
-      let completed = true
       for (const df of zhiDist) {
         const nxt = cur + df
         advanceEvents(nxt)
         cur = nxt
-        if (cur > T) {
-          completed = false
-          break
-        }
         checkCWProc(cur)
         recordHit('徵·悟', getPlayerBuffs(cur, { zhiMzActive: hasZhiMz }))
         triggerGaoshanExtra(cur)
       }
-      if (completed) {
-        // 完整运功后 5 秒（80 帧）内下一个徵·悟伤害提高 35%
-        zhiMzBuffEnd = cur + 80
-      }
+      // 完整运功后 5 秒（80 帧）内下一个徵·悟伤害提高 35%
+      zhiMzBuffEnd = cur + 80
       gcdCastCount += 1
-      // 完整读完倒读条技能可补偿下一次技能衔接延迟
-      prevCanCompensateDelay = completed
+      prevCanCompensateDelay = true
       t = cur
     }
   }
@@ -402,7 +397,7 @@ function simulateMowenWu(
   }
 
   return {
-    战斗时间: Number((Math.min(t, T) / FPS).toFixed(4)),
+    战斗时间: Number((t / FPS).toFixed(4)),
     技能详情,
   }
 }
@@ -412,7 +407,7 @@ function buildCycleJson({
   title,
   tag,
   note,
-  durationSec,
+  targetGaoshanWaves,
   isCW,
   assistantPollFrames,
   provider,
@@ -420,7 +415,7 @@ function buildCycleJson({
   const 循环详情 = []
   for (const h of HASTE_RANGES) {
     for (const delay of [0, 1, 2, 3, 4]) {
-      const res = simulateMowenWu(h.sample, delay, durationSec, isCW, assistantPollFrames)
+      const res = simulateMowenWu(h.sample, delay, targetGaoshanWaves, isCW, assistantPollFrames)
       循环详情.push({
         循环加速等级: h.level,
         循环加速值范围: h.range,
@@ -454,11 +449,11 @@ const files = [
     file: '武学助手_紫武_5分钟.json',
     cfg: {
       name: '武学助手_紫武_5分钟',
-      title: '武学助手_紫武_5分钟',
+      title: '武学助手·紫武（6波高山）',
       tag: '紫武·助手',
       provider: '16帧武学助手模拟',
-      note: '苍生铸世50级莫问·悟武学助手5分钟模拟（紫武），依据5分钟实测JCL校准，内置武学助手2帧固有轮询间隔+网络延迟、《徵·悟·秘章》35%窗口、风特效腰坠及全部14档加速阈值×5档延迟。',
-      durationSec: 300,
+      note: '苍生铸世50级莫问·悟武学助手模拟（紫武，6波高山流水爆发完整收尾约256~265秒，避免硬切截断），内置武学助手2帧固有轮询+网络延迟、《徵·悟·秘章》35%窗口、风特效腰坠及全部14档加速阈值×5档延迟。',
+      targetGaoshanWaves: 6,
       isCW: false,
       assistantPollFrames: 2,
     },
@@ -467,11 +462,11 @@ const files = [
     file: '理论手打上限_紫武_5分钟.json',
     cfg: {
       name: '理论手打上限_紫武_5分钟',
-      title: '理论手打上限_紫武_5分钟',
+      title: '理论手打上限·紫武（6波高山）',
       tag: '紫武·手打',
       provider: '16帧手打上限模拟',
-      note: '苍生铸世50级莫问·悟理论手打上限5分钟模拟（紫武），利用技能预输入消除武学助手2帧轮询停顿（仅计玩家网络延迟），供手打/抢按玩家参考上限，支持全部14档加速阈值×5档延迟。',
-      durationSec: 300,
+      note: '苍生铸世50级莫问·悟理论手打上限模拟（紫武，6波高山流水爆发完整收尾约255~262秒，避免硬切截断），利用预输入消除武学助手2帧轮询停顿（仅计玩家网络延迟），支持全部14档加速阈值×5档延迟。',
+      targetGaoshanWaves: 6,
       isCW: false,
       assistantPollFrames: 0,
     },
